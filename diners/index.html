@@ -572,7 +572,7 @@ function ideaCard(m,st,words){
     <div class="body"><div class="name">${esc(m.name)}</div>${metaLine(m,st)}<div class="meta">${why.join("")}</div></div>
     <div class="acts">
       <button class="btn primary" data-act="eat" data-id="${m.id}">On mange ça</button>
-      <button class="btn" data-act="plan" data-id="${m.id}">Planifier</button>
+      <button class="btn" data-act="plan" data-id="${m.id}">🗓️ Planifier</button>
       <button class="btn ghost" data-act="swap" data-id="${m.id}">Pas ce soir</button>
       <button class="btn ghost" data-act="open" data-id="${m.id}">Détails</button>
     </div></article>`;
@@ -615,7 +615,7 @@ function kidCard(k){
   return `<article class="idea"><div class="body"><div class="name">${esc(k.name)}</div>
     <div class="meta"><span><i class="dot ${k.type}"></i>${TYPES[k.type]}</span><span>${k.time} min</span></div>
     <details><summary class="small">Ingrédients et conseil</summary><p class="small muted" style="margin:6px 0">${esc(k.ing.join(", "))}</p><p class="small" style="margin:0">💡 ${esc(k.tip)}</p></details></div>
-    <div class="acts"><button class="btn" data-act="kshop" data-id="${k.id}">Ajouter aux courses</button><button class="btn ghost" data-act="khide" data-id="${k.id}">Retirer cette idée</button></div></article>`;
+    <div class="acts"><button class="btn" data-act="plan" data-id="${k.id}">🗓️ Planifier</button><button class="btn" data-act="kshop" data-id="${k.id}">Ajouter aux courses</button><button class="btn ghost" data-act="khide" data-id="${k.id}">Retirer cette idée</button></div></article>`;
 }
 function vKids(){
   const pool=kidsPool();if(!pool.length) return "";
@@ -784,7 +784,7 @@ function sheetDetail(id,isNew){
       <div class="field"><label for="ding">Ingrédients (séparés par des virgules, pour la liste de courses)</label><textarea id="ding" rows="2">${esc(draft.ing.join(", "))}</textarea></div>
       <div class="field"><label for="dnote">Notes ou recette</label><textarea id="dnote" rows="3" placeholder="ex. doubler la sauce, les enfants adorent">${esc(draft.note)}</textarea></div>
       ${!isNew&&st.count[m.id]?`<p class="small muted" style="margin:0">Cuisiné ${st.count[m.id]} fois, la dernière ${ago(daysBetween(st.last[m.id],today()))}.</p>`:""}
-      <div class="row"><button class="btn primary" data-act="dsave">Enregistrer</button>${!isNew?`<button class="btn" data-act="deat">On mange ça ce soir</button>`:""}</div>
+      <div class="row"><button class="btn primary" data-act="dsave">Enregistrer</button>${!isNew?`<button class="btn" data-act="dplan">🗓️ Planifier</button><button class="btn" data-act="deat">On mange ça ce soir</button>`:""}</div>
       ${!isNew?`<div class="hr"></div><div class="row" id="delzone"><button class="btn ghost danger" data-act="ddel">Supprimer ce plat</button></div>`:""}
     `);
   };
@@ -798,6 +798,7 @@ function sheetDetail(id,isNew){
       const f={name:draft.name,time:draft.time,type:draft.type,ing:draft.ing,note:draft.note,status:draft.status,photo:draft.photo};
       if(isNew) f.createdAt=Date.now();
       saveMeal(draft.id,f);closeSheet();toast(isNew?"Plat ajouté au catalogue 🌸":"Enregistré ✅")},
+    dplan:()=>{grab();if(draft.name)saveMeal(draft.id,{name:draft.name,time:draft.time,type:draft.type,ing:draft.ing,note:draft.note,status:draft.status,photo:draft.photo});sheetPlanFor(draft.id)},
     deat:()=>{grab();if(draft.name){saveMeal(draft.id,{name:draft.name,time:draft.time,type:draft.type,ing:draft.ing,note:draft.note,status:draft.status,photo:draft.photo})}
       logMeal(today(),{...draft});closeSheet();S.ui.tab="tonight";render();toast("Noté pour ce soir 😋")},
     ddel:()=>{$("#delzone").innerHTML=`<span class="small">Supprimer définitivement ?</span><button class="btn danger" data-act="ddelyes">Oui, supprimer</button><button class="btn ghost" data-act="closesheet">Annuler</button>`},
@@ -846,10 +847,20 @@ function sheetPick(date,isAlt){
     write("plan",date,{mealId:m.id,name:m.name,...keep});closeSheet();toast("Ajouté au planning 🗓️")}};
 }
 function sheetPlanFor(id){
-  const m=byId(id),t=today();
-  openSheet(`<div class="between"><h2>Planifier « ${esc(m.name)} »</h2><button class="btn ghost" data-act="closesheet">Fermer</button></div>
-    <div class="list">${[...Array(7)].map((_,i)=>{const d=addDays(t,i),p=S.col.plan[d];return `<button class="item day ${i===0?"today":""}" data-act="planday" data-d="${d}"><span class="d">${i===0?"Ce soir":esc(dayShort(d))}</span><span class="txt"><span class="${p?"t":"muted"}">${p?esc(p.name)+" (remplacer)":"Libre"}</span></span></button>`}).join("")}</div>`);
-  sheetActions={planday:(v,el)=>{const c=S.col.plan[el.dataset.d]||{};const keep=c.altId&&c.altId!==m.id?{altId:c.altId,altName:c.altName}:{};write("plan",el.dataset.d,{mealId:m.id,name:m.name,...keep});closeSheet();toast("Ajouté au planning 🗓️")}};
+  const m=byId(id)||kidsPool().find(k=>k.id===id)||(()=>{const i=+String(id).slice(1),k=KIDS[i];return k&&{id,name:k[0]}})(),t=today();
+  if(!m) return;
+  const draw=()=>openSheet(`<div class="between"><h2>Planifier « ${esc(m.name)} »</h2><button class="btn ghost" data-act="closesheet">Fermer</button></div>
+    <p class="small muted" style="margin:0">Choisis le soir. Si un plat est déjà prévu, tu peux le remplacer ou ajouter celui-ci en plan B.</p>
+    <div class="list">${[...Array(7)].map((_,i)=>{const d=addDays(t,i),p=S.col.plan[d],lab=i===0?"Ce soir":esc(dayShort(d));
+      if(!p) return `<button class="item day ${i===0?"today":""}" data-act="planday" data-d="${d}"><span class="d">${lab}</span><span class="txt"><span class="muted">Libre · ajouter ici</span></span></button>`;
+      const same=p.mealId===m.id,isAlt=p.altId===m.id;
+      return `<div class="item day ${i===0?"today":""}"><span class="d">${lab}</span><span class="txt"><span class="t">${esc(p.name)}</span>${p.altName?`<span class="meta"><span>Plan B : ${esc(p.altName)}</span></span>`:""}
+        ${same||isAlt?`<span class="small muted">Déjà prévu ${isAlt?"en plan B":"ce soir-là"}</span>`:`<span class="row"><button class="btn" style="min-height:34px;padding:5px 12px;font-size:14px" data-act="planday" data-d="${d}">Remplacer</button><button class="btn" style="min-height:34px;padding:5px 12px;font-size:14px" data-act="planalt" data-d="${d}">En plan B</button></span>`}</span></div>`}).join("")}</div>`);
+  sheetActions={
+    planday:(v,el)=>{const c=S.col.plan[el.dataset.d]||{};const keep=c.altId&&c.altId!==m.id?{altId:c.altId,altName:c.altName}:{};write("plan",el.dataset.d,{mealId:m.id,name:m.name,...keep});closeSheet();toast(`Prévu ${el.dataset.d===t?"ce soir":dayLong(el.dataset.d)} 🗓️`)},
+    planalt:(v,el)=>{const c=S.col.plan[el.dataset.d];write("plan",el.dataset.d,{...c,altId:m.id,altName:m.name});closeSheet();toast("Ajouté en plan B 🗓️")}
+  };
+  draw();
 }
 function sheetLogOther(date){
   const cat=catalog().filter(m=>m.name&&m.status!=="non").sort((a,b)=>a.name.localeCompare(b.name,"fr"));
